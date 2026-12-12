@@ -1,5 +1,5 @@
-import { mergeConfig } from 'vite';
-import type { Plugin } from 'vite';
+import { defineConfig, mergeConfig } from 'vite';
+import type { Plugin, UserConfigExport } from 'vite';
 import base from './vite.config';
 
 // The simulator with the VR layer (src/vr/README.md): the normal build, whose page starts from src/vr/main.ts.
@@ -17,4 +17,8 @@ const startFromVr: Plugin = {
     }
 };
 
-export default mergeConfig(base, { plugins: [startFromVr] });
+// the normal settings as an object or as a function of the mode: either way they are taken as they are
+export default defineConfig(async (env) => {
+    const normal = base as UserConfigExport;
+    return mergeConfig(await (typeof normal === 'function' ? normal(env) : normal), { plugins: [startFromVr] });
+});
