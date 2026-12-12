@@ -1,0 +1,66 @@
+name: Deploy test build
+
+# Publishes the simulator to GitHub Pages so it can be opened on a Quest 3. Only the latest build is live.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - id: pages
+        uses: actions/configure-pages@v5
+      - run: pnpm install --frozen-lockfile --filter @gsfpv/fly...
+      - run: pnpm --filter @gsfpv/fly typecheck
+      - name: Build the simulator
+        env:
+          PAGES_BASE: ${{ steps.pages.outputs.base_path }}
+        run: |
+          pnpm --dir apps/fly exec vite build --base "${PAGES_BASE%/}/fly/" --outDir ../../_site/fly --sourcemap false
+          rm -rf _site/fly/admin   # the admin page needs the upstream server
+          cat > _site/index.html <<HTML
+          <!doctype html>
+          <html lang="en">
+          <meta charset="utf-8">
+          <meta name="viewport" content="width=device-width, initial-scale=1">
+          <title>drones.bas XR</title>
+          <style>body{font:24px system-ui;margin:3em;background:#111;color:#eee}a{color:#8cf}</style>
+          <h1>drones.bas XR</h1>
+          <p><a href="./fly/?nowarn=1">Open the simulator</a></p>
+          <p>Build ${GITHUB_SHA::8}, $(date -u '+%Y-%m-%d %H:%M') UTC</p>
+          </html>
+          HTML
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
