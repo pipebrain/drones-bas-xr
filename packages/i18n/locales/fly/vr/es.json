@@ -1,0 +1,7 @@
+{
+  "vr.name": "VR",
+  "vr.enter": "Entrar en VR",
+  "vr.exit": "Salir de VR",
+  "vr.failed": "La VR no se ha iniciado.",
+  "vr.failed.fix": "Comprueba que las gafas estén encendidas y que el navegador pueda usar la VR en esta página, y pulsa Entrar en VR de nuevo."
+}

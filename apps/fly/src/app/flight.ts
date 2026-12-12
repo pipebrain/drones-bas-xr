@@ -39,7 +39,7 @@ import { startTestMode, latencyHarness, voxelSwitches, logicOnly, logicOnlyTag }
 import { hook, keepEvent } from './test-hook';
 import { saveLog, verifyLastLog, trajectoryText } from './logs';
 import { lodReport } from './lod';
-import { beacon, hasHid, isTouch, q } from './env';
+import { beacon, hasHid, isTouch, q, vrBrowser } from './env';
 
 /** The "radios over USB need Chrome or Edge" note stays this long into a flight. */
 const HID_NOTE_FLIGHT_MS = 8000;
@@ -207,6 +207,7 @@ export async function fly(ui: HTMLElement, canvas: HTMLCanvasElement, link: Scen
             preset: q.get('drone') ?? undefined,
             overrides: { gravity: g ? Number(g) : undefined, gravityMode: gm ?? undefined },
             latencyMarker: q.get('lat') === '1',
+            xr: vrBrowser,
             // test switches of the stochastic drawing (the bench's control arm and upstream's variant keys)
             ...(parseImpl(q.get('impl')) ? { stochasticImpl: parseImpl(q.get('impl')) } : {}),
             accumVariant: q.get('accum') ?? '',

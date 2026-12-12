@@ -50,6 +50,7 @@ import { gpuHint } from './builtin/gpu-hint';
 // train 1 (docs/wip/train1-plan.md): one feature file per lane, registered here on the train base so no lane edits this file
 import { course } from './builtin/course-lazy';
 import { rooms } from './builtin/rooms';
+import { vr } from './builtin/vr';
 
 export const FEATURES: readonly Feature[] = [
     scene,
@@ -95,5 +96,6 @@ export const FEATURES: readonly Feature[] = [
     sonicSession,
     gpuHint,
     course,
-    rooms
+    rooms,
+    vr
 ];

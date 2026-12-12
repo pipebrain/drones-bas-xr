@@ -12,7 +12,7 @@
 import {
     AppBase, AppOptions, Asset, Entity, Color, StandardMaterial, Vec3, Quat,
     CameraComponentSystem, GSplatComponentSystem, RenderComponentSystem, LightComponentSystem,
-    GSplatHandler, TextureHandler, BinaryHandler, ContainerHandler,
+    GSplatHandler, TextureHandler, BinaryHandler, ContainerHandler, XrManager, XRTYPE_VR, XRSPACE_LOCAL,
     createGraphicsDevice,
     GSPLAT_RENDERER_RASTER_GPU_SORT, GSPLAT_RENDERER_RASTER_CPU_SORT, GSPLAT_BUDGET_TARGET,
     FILLMODE_NONE, RESOLUTION_FIXED,
@@ -20,6 +20,7 @@ import {
 } from 'playcanvas';
 import type { GraphicsDevice, GSplatComponent } from 'playcanvas';
 import { LatencyGuard, inputToScreenMs } from './governor';
+import { levelHeading, xrFramebufferScale } from './xr-view';
 import { applyDrawing, DEFAULT_BUDGET_M } from './drawing';
 import { AccumDrawing, accumMissing, worldLayer } from './accum';
 import type { AccumStats } from './accum';
@@ -73,6 +74,8 @@ interface WgpuQueue {
 }
 
 export interface RendererOptions {
+    /** draw on WebGL2 from the start, the device a headset's browser can show a VR session from (the device cannot change later) */
+    xr?: boolean;
     /** 1 = CSS pixels * devicePixelRatio */
     renderScale?: number;
     hFovDeg?: number;
@@ -192,6 +195,8 @@ export class SplatRenderer {
     readonly device: GraphicsDevice;
     readonly canvas: HTMLCanvasElement;
     readonly camera: Entity;
+    /** the camera's parent: every pose the page sets goes here; the camera's own (local) pose is the headset's in VR, else none */
+    private readonly mount: Entity;
     splat: Entity | null = null;
     renderScale: number;
     private markerId = 0;
@@ -216,6 +221,13 @@ export class SplatRenderer {
     private skipPending = false;
     private skipTimer = 0;
     private destroyed = false;
+    /** a VR session runs: it paces the frames and sizes the picture (enterXr) */
+    private inXr = false;
+    /** the mount's heading in the last frame of VR, radians; null before the first */
+    private heading: number | null = null;
+    private xrWatchers = new Set<() => void>();
+    /** what startLatencyGuard was last asked for; null: never started */
+    private guardRecover: boolean | null = null;
     private latObserver: PerformanceObserver | null = null;
     private latProbe: { id: string; raf: number; node: HTMLElement } | null = null;
     private latSeq = 0;
@@ -296,6 +308,7 @@ export class SplatRenderer {
         const ao = new AppOptions();
         ao.graphicsDevice = device;
         ao.componentSystems = [CameraComponentSystem, GSplatComponentSystem, RenderComponentSystem, LightComponentSystem];
+        ao.xr = XrManager;
         ao.resourceHandlers = [GSplatHandler, TextureHandler, BinaryHandler, ContainerHandler];
         app.init(ao);
         app.setCanvasFillMode(FILLMODE_NONE);
@@ -311,8 +324,13 @@ export class SplatRenderer {
             horizontalFov: true,
             toneMapping: TONEMAP_LINEAR
         });
-        app.root.addChild(cam);
+        this.mount = new Entity('view-mount', app);
+        app.root.addChild(this.mount);
+        this.mount.addChild(cam);
         this.camera = cam;
+        app.xr?.on('available', this.onXrChange);
+        app.xr?.on('visibility:change', this.onXrChange);
+        app.xr?.on('end', this.onXrEnd);
 
         const light = new Entity('light', app);
         light.setEulerAngles(35, 45, 0);
@@ -376,7 +394,7 @@ export class SplatRenderer {
 
     static async create(canvas: HTMLCanvasElement, opts: RendererOptions = {}): Promise<SplatRenderer> {
         const device = await createGraphicsDevice(canvas, {
-            deviceTypes: ['webgpu', 'webgl2'],
+            deviceTypes: opts.xr ? ['webgl2'] : ['webgpu', 'webgl2'],
             antialias: false,
             depth: true,
             stencil: false,
@@ -425,6 +443,7 @@ export class SplatRenderer {
     }
 
     resize(): void {
+        if (this.inXr) return; // the headset's own size; onXrEnd comes back here
         const f = this.fixedRes;
         const w = f ? f.w : Math.max(1, Math.round(this.canvas.clientWidth * window.devicePixelRatio * this.renderScale));
         const h = f ? f.h : Math.max(1, Math.round(this.canvas.clientHeight * window.devicePixelRatio * this.renderScale));
@@ -1014,8 +1033,97 @@ export class SplatRenderer {
         this.tmpQ.set(qx, qy, qz, qw);
         this.tiltQ.setFromEulerAngles(uptiltDeg, 0, 0);
         this.tmpQ.mul(this.tiltQ);
-        this.camera.setPosition(px, py, pz);
-        this.camera.setRotation(this.tmpQ);
+        this.mount.setPosition(px, py, pz);
+        this.mount.setRotation(this.tmpQ);
+        if (this.inXr) this.levelMount();
+    }
+
+    // ---- VR: the same scene on a headset, in stereo from where the drone is ----
+
+    /** This page can start a VR session now (a headset is there and the device can draw to it). */
+    get xrAvailable(): boolean {
+        return this.app.xr?.isAvailable(XRTYPE_VR) ?? false;
+    }
+
+    get xrActive(): boolean {
+        return this.inXr;
+    }
+
+    /** The session is on screen and has the pilot's attention (false while the headset's own menu is open, or it is taken off). */
+    get xrFocused(): boolean {
+        return this.inXr && this.app.xr?.session?.visibilityState === 'visible';
+    }
+
+    /** `cb` on every change of the three above; returns the way to stop. */
+    onXr(cb: () => void): () => void {
+        this.xrWatchers.add(cb);
+        return () => { this.xrWatchers.delete(cb); };
+    }
+
+    /**
+     * Start a VR session. Call it inside a click: the browser asks for a user gesture. From here the headset paces the frames
+     * and owns the picture's size, so the latency guard, the in-flight hold and resize() stand still until onXrEnd.
+     * `scale`: of the headset's recommended resolution.
+     */
+    enterXr(scale = 1): Promise<void> {
+        const xr = this.app.xr;
+        const cam = this.camera.camera;
+        if (!xr || !cam || this.inXr) return Promise.reject(new Error('VR is not available'));
+        return new Promise((resolve, reject) => {
+            const framebufferScaleFactor = xrFramebufferScale(scale, this.device.maxPixelRatio, window.devicePixelRatio);
+            xr.start(cam, XRTYPE_VR, XRSPACE_LOCAL, {
+                framebufferScaleFactor,
+                callback: (err: Error | null) => {
+                    if (err) { reject(err); return; }
+                    this.inXr = true;
+                    this.heading = null;
+                    this.latencyGuard.active = false;
+                    clearTimeout(this.skipTimer);
+                    this.skipTimer = 0;
+                    this.inFlight.length = 0;
+                    this.app.autoRender = true;
+                    this.levelMount();
+                    this.onXrChange();
+                    resolve();
+                }
+            });
+        });
+    }
+
+    /** End the VR session (nothing without one). */
+    exitXr(): void {
+        if (this.inXr) this.app.xr?.end();
+    }
+
+    /** A face button of either controller is down (B, or Y on the left): the way out of VR from inside it. */
+    get xrBackPressed(): boolean {
+        if (!this.inXr) return false;
+        return (this.app.xr?.input?.inputSources ?? []).some((s) => s.gamepad?.buttons[5]?.pressed === true);
+    }
+
+    private onXrChange = (): void => {
+        for (const cb of [...this.xrWatchers]) cb();
+    };
+
+    private onXrEnd = (): void => {
+        // the engine says 'end' before it lets the session and the camera go: the desktop's view comes back right after
+        queueMicrotask(() => {
+            if (!this.inXr || this.destroyed) return;
+            this.inXr = false;
+            this.camera.setLocalPosition(0, 0, 0);
+            this.camera.setLocalRotation(0, 0, 0, 1);
+            this.lastSize = { w: 0, h: 0 }; // the canvas has the headset's size
+            this.resize();
+            if (this.guardRecover !== null) this.startLatencyGuard(this.guardRecover);
+            this.onXrChange();
+        });
+    };
+
+    /** Keep the mount's place and heading, drop its pitch and roll. */
+    private levelMount(): void {
+        this.heading = levelHeading(this.mount.forward, this.mount.right, this.mount.up.y, this.heading);
+        const half = this.heading / 2;
+        this.mount.setRotation(0, Math.sin(half), 0, Math.cos(half));
     }
 
     start(): void {
@@ -1032,6 +1140,8 @@ export class SplatRenderer {
     startLatencyGuard(recover: boolean): void {
         const types = typeof PerformanceObserver !== 'undefined' ? PerformanceObserver.supportedEntryTypes ?? [] : [];
         const g = this.latencyGuard;
+        this.guardRecover = recover;
+        if (this.inXr) return; // started again by onXrEnd
         g.recover = recover;
         g.active = types.includes('element');
         g.trigger(performance.now());
@@ -1044,7 +1154,7 @@ export class SplatRenderer {
      */
     skipFrames(ms: number): boolean {
         const app = this.app;
-        if (!app.frameRequestId || this.skipTimer || this.destroyed) return false;
+        if (!app.frameRequestId || this.skipTimer || this.destroyed || this.inXr) return false;
         cancelAnimationFrame(app.frameRequestId);
         app.frameRequestId = null;
         this.skipPending = true;
@@ -1131,7 +1241,7 @@ export class SplatRenderer {
         const app = this.app;
         const cap = this.maxFramesInFlight;
         const f = this.inFlight;
-        const hold = cap > 0 && f.length >= cap && !this.latencyGuard.holdSkips && performance.now() - f[0] < HOLD_MAX_MS;
+        const hold = !this.inXr && cap > 0 && f.length >= cap && !this.latencyGuard.holdSkips && performance.now() - f[0] < HOLD_MAX_MS;
         app.autoRender = !hold;
         this.drawing = !hold || app.renderNextFrame;
         if (!this.drawing) this.framesHeld++;
@@ -1271,8 +1381,9 @@ export class SplatRenderer {
 
     /** Third-person camera (crash view): at `pos`, looking at `target`. */
     setCameraLookAt(px: number, py: number, pz: number, tx: number, ty: number, tz: number): void {
-        this.camera.setPosition(px, py, pz);
-        this.camera.lookAt(tx, ty, tz);
+        this.mount.setPosition(px, py, pz);
+        this.mount.lookAt(tx, ty, tz);
+        if (this.inXr) this.levelMount();
     }
 
     destroy(): void {

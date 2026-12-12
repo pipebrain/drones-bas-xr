@@ -19,7 +19,8 @@ export const pause: Feature = {
         });
         document.addEventListener('visibilitychange', () => {
             // already paused (Controls, settings, a picker): a pause menu on top would resume the flight under it
-            if (document.visibilityState === 'hidden' && !ctx.menu.isOpen && !ctx.session.paused && !q.get('simradio') && q.get('lat') !== '1') ctx.menu.open();
+            // in VR the page may be hidden behind the headset's view: builtin/vr.ts pauses by the headset's own state
+            if (document.visibilityState === 'hidden' && !ctx.renderer.xrActive && !ctx.menu.isOpen && !ctx.session.paused && !q.get('simradio') && q.get('lat') !== '1') ctx.menu.open();
         });
     }
 };

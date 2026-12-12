@@ -12,6 +12,8 @@ export const q = new URLSearchParams(location.search);
 export const liveSearch = (): string => location.search;
 
 export const hasWebGPU = typeof navigator !== 'undefined' && !!(navigator as Navigator & { gpu?: unknown }).gpu;
+/** A headset's own browser (Quest), or ?vr=1 with a headset on a computer: the page draws on WebGL2, which a VR session can start from. */
+export const vrBrowser = q.get('vr') === '1' || /OculusBrowser/.test(navigator.userAgent);
 export const hasHid = typeof navigator !== 'undefined' && 'hid' in navigator;
 export const isTouch = matchMedia('(pointer: coarse)').matches || navigator.maxTouchPoints > 0;
 

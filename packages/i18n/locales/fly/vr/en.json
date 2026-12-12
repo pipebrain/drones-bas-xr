@@ -1,0 +1,7 @@
+{
+  "vr.name": "VR",
+  "vr.enter": "Enter VR",
+  "vr.exit": "Exit VR",
+  "vr.failed": "VR did not start.",
+  "vr.failed.fix": "Check that the headset is awake and that the browser may use VR on this page, then press Enter VR again."
+}

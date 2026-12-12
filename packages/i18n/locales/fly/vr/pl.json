@@ -1,0 +1,7 @@
+{
+  "vr.name": "VR",
+  "vr.enter": "Wejdź do VR",
+  "vr.exit": "Wyjdź z VR",
+  "vr.failed": "Tryb VR nie uruchomił się.",
+  "vr.failed.fix": "Sprawdź, czy gogle są włączone i czy przeglądarka może używać VR na tej stronie, a potem ponownie naciśnij Wejdź do VR."
+}
