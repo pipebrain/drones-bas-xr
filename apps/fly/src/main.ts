@@ -19,7 +19,9 @@ import './ui/scenes-superspl'; // registers the picker's SuperSplat tab (W3-2)
 
 const ui = document.getElementById('ui')!;
 const canvas = document.getElementById('view') as HTMLCanvasElement;
-document.title = t('app.title');
+// a test deployment writes its build into the page (.github/workflows/pages.yml): the tab then says which version runs
+const build = document.querySelector<HTMLMetaElement>('meta[name=build]')?.content;
+document.title = build ? `XR ${build}` : t('app.title');
 
 boot(ui, canvas).catch((e) => {
     hook.status = 'error';

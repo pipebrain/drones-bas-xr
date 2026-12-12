@@ -170,7 +170,9 @@ export async function fly(ui: HTMLElement, canvas: HTMLCanvasElement, link: Scen
     // handed to InputHost.start apart from what was found, so it is not remembered over the radio of last time (review D1)
     const inSonic = !!world || !!sonicEntry();
     const resumed = own ? resumeInput().catch(() => null) : Promise.resolve(null);
-    const controlsNext = own ? !expectResume() && !inSonic : sim === 'raw' && q.get('lat') !== '1' && q.get('input') !== 'touch' && !(isTouch && !hasHid);
+    // a headset has no radio to set up and its Enter VR button is on the view: no Controls screen on top of it either
+    const standIn = inSonic || vrBrowser;
+    const controlsNext = own ? !expectResume() && !standIn : sim === 'raw' && q.get('lat') !== '1' && q.get('input') !== 'touch' && !(isTouch && !hasHid);
     // the card's Fly now shows the first view at once (session/reveal.ts)
     const flyNow = new FlyNow();
     // a built-in world is in memory: nothing loads, so there is no loading card to read, wait for or fade out
@@ -280,7 +282,7 @@ export async function fly(ui: HTMLElement, canvas: HTMLCanvasElement, link: Scen
     for (const f of FEATURES) f.install(ctx);
     ctx.keys.attach();
 
-    if (!startTestMode(ctx)) await ctx.input.start(resumed, inSonic ? { kind: 'keyboard', profile: null } : null);
+    if (!startTestMode(ctx)) await ctx.input.start(resumed, standIn ? { kind: 'keyboard', profile: null } : null);
     latencyHarness(ctx);
     voxelSwitches(ctx);
 

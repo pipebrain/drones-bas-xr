@@ -36,6 +36,9 @@ jobs:
         run: |
           pnpm --dir apps/fly exec vite build --base "${PAGES_BASE%/}/fly/" --outDir ../../_site/fly --sourcemap false
           rm -rf _site/fly/admin   # the admin page needs the upstream server
+          # the simulator's tab title names the build (apps/fly/src/main.ts), so the version can be read on its own page
+          sed -i "s#<title>#<meta name=\"build\" content=\"${GITHUB_SHA::8}\">\n  <title>#" _site/fly/index.html
+          grep -q "name=\"build\" content=\"${GITHUB_SHA::8}\"" _site/fly/index.html
           cat > _site/index.html <<HTML
           <!doctype html>
           <html lang="en">
@@ -44,7 +47,7 @@ jobs:
           <title>drones.bas XR</title>
           <style>body{font:24px system-ui;margin:3em;background:#111;color:#eee}a{color:#8cf}</style>
           <h1>drones.bas XR</h1>
-          <p><a href="./fly/?nowarn=1">Open the simulator</a></p>
+          <p><a href="./fly/">Open the simulator</a></p>
           <p>Build ${GITHUB_SHA::8}, $(date -u '+%Y-%m-%d %H:%M') UTC</p>
           </html>
           HTML
