@@ -3,5 +3,6 @@
   "vr.enter": "Enter VR",
   "vr.exit": "Exit VR",
   "vr.failed": "VR did not start.",
-  "vr.failed.fix": "Check that the headset is awake and that the browser may use VR on this page, then press Enter VR again."
+  "vr.failed.fix": "Check that the headset is awake and that the browser may use VR on this page, then press Enter VR again.",
+  "vr.report": "VR ran at {fps} of {target} frames a second, slow frames {p95} ms. Page work {work} ms, {splats} M splats, {eye} per eye."
 }

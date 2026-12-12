@@ -3,5 +3,6 @@
   "vr.enter": "Entrar en VR",
   "vr.exit": "Salir de VR",
   "vr.failed": "La VR no se ha iniciado.",
-  "vr.failed.fix": "Comprueba que las gafas estén encendidas y que el navegador pueda usar la VR en esta página, y pulsa Entrar en VR de nuevo."
+  "vr.failed.fix": "Comprueba que las gafas estén encendidas y que el navegador pueda usar la VR en esta página, y pulsa Entrar en VR de nuevo.",
+  "vr.report": "La VR funcionó a {fps} de {target} fotogramas por segundo; los lentos, {p95} ms. Trabajo de la página {work} ms, {splats} M de splats, {eye} por ojo."
 }

@@ -5,12 +5,13 @@
 import { h } from '../../ui/dom';
 import { t } from '../../i18n';
 import { tell } from '../../ui/messages';
+import type { XrReport } from '@gsfpv/render-pc';
 import type { Feature } from '../context';
 
 // window.__gsfpv.vr: the session as the page sees it, for probes
 declare module '../test-hook' {
     interface TestHook {
-        vr?: () => { available: boolean; active: boolean; focused: boolean };
+        vr?: () => { available: boolean; active: boolean; focused: boolean; report: XrReport | null };
     }
 }
 
@@ -27,7 +28,17 @@ export const vr: Feature = {
                 tell({ kind: 'problem', from: t('vr.name'), text: t('vr.failed'), fix: t('vr.failed.fix') });
             });
         };
+        // after a session: how it ran, in numbers the pilot can read out (nobody can look at a headset's frames from outside it)
+        let told: XrReport | null = r.xrReport;
+        const report = (): void => {
+            const x = r.xrReport;
+            if (r.xrActive || !x || x === told) return;
+            told = x;
+            const text = t('vr.report', { fps: Math.round(x.fps), target: x.targetFps || '?', p95: Math.round(x.p95Ms), work: x.workMs.toFixed(1), splats: x.splatsM.toFixed(2), eye: x.eye.join(' × ') });
+            tell({ from: t('vr.name'), key: 'vr-report', text, minMs: 15000 });
+        };
         const paint = (): void => {
+            report();
             btn.hidden = !r.xrAvailable && !r.xrActive;
             btn.textContent = t(r.xrActive ? 'vr.exit' : 'vr.enter');
             // the headset's menu is open or it is off the head: the drone waits
@@ -46,7 +57,7 @@ export const vr: Feature = {
             if (down && !wasDown) r.exitXr();
             wasDown = down;
         });
-        ctx.hook.vr = () => ({ available: r.xrAvailable, active: r.xrActive, focused: r.xrFocused });
+        ctx.hook.vr = () => ({ available: r.xrAvailable, active: r.xrActive, focused: r.xrFocused, report: r.xrReport });
         return () => { offXr(); offFrame(); r.exitXr(); btn.remove(); ctx.hook.vr = undefined; };
     }
 };

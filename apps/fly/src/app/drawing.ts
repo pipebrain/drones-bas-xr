@@ -82,10 +82,11 @@ export function deviceFor(prefs: PrefsStore, webgpu: boolean, gpu: GpuInfo | nul
 }
 
 /**
- * A headset draws every splat twice, 72 times a second or more: the budget it starts from, millions. A first guess, not yet
- * measured on a Quest; Settings, Display, Splat budget changes it.
+ * A headset draws every splat twice, 72 times a second or more: the budget it starts from, millions; missed frames take it
+ * down to 0.19. 1 stuttered on a Quest 3 (2026-12-12); 0.5 is the next guess, to be moved by the line shown after a session
+ * (builtin/vr.ts). Settings, Display, Splat budget changes it.
  */
-export const VR_BUDGET_M = 1;
+export const VR_BUDGET_M = 0.5;
 
 /** The preset of this device's class: the owner's fields over the built-in ones. */
 export function presetOf(choice: DeviceChoice): DrawingPreset {

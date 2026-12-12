@@ -1,7 +1,8 @@
 export * from './renderer';
 export * from './governor';
 export * from './drawing';
-export { levelHeading, xrFramebufferScale } from './xr-view';
+export { levelHeading, xrFramebufferScale, frameSummary, XR_DRAWING } from './xr-view';
+export type { XrReport } from './xr-view';
 export * from './device-class';
 export * from './presets';
 export * from './accum-policy';

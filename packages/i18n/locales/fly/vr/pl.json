@@ -3,5 +3,6 @@
   "vr.enter": "Wejdź do VR",
   "vr.exit": "Wyjdź z VR",
   "vr.failed": "Tryb VR nie uruchomił się.",
-  "vr.failed.fix": "Sprawdź, czy gogle są włączone i czy przeglądarka może używać VR na tej stronie, a potem ponownie naciśnij Wejdź do VR."
+  "vr.failed.fix": "Sprawdź, czy gogle są włączone i czy przeglądarka może używać VR na tej stronie, a potem ponownie naciśnij Wejdź do VR.",
+  "vr.report": "VR działał z prędkością {fps} z {target} klatek na sekundę, wolne klatki {p95} ms. Praca strony {work} ms, {splats} mln splatów, {eye} na oko."
 }

@@ -1,7 +1,7 @@
 // The headset's view: the mount stays level and keeps its heading while the drone rolls and flips (src/xr-view.ts).
 import { describe, expect, it } from 'vitest';
 import { Quat, Vec3 } from 'playcanvas';
-import { levelHeading, xrFramebufferScale } from '../src/xr-view';
+import { frameSummary, levelHeading, xrFramebufferScale } from '../src/xr-view';
 
 const DEG = Math.PI / 180;
 /** heading, then a pitch or a roll of the body on it, as the renderer reads it: the axes of the turned mount */
@@ -37,5 +37,19 @@ describe('the level heading', () => {
 describe('the headset picture size', () => {
     it('cancels the engine\'s maxPixelRatio / devicePixelRatio', () => {
         for (const dpr of [1, 1.5, 2.25]) expect(xrFramebufferScale(0.8, 1, dpr) * (1 / dpr)).toBeCloseTo(0.8, 12);
+    });
+});
+
+describe('the report of a session', () => {
+    it('counts the frames drawn over the whole time, with the slow ones apart', () => {
+        const gaps = [...Array(90).fill(10), ...Array(10).fill(30)] as number[];
+        const s = frameSummary(gaps, [4, 2, 3]);
+        expect(s.seconds).toBeCloseTo(1.2);
+        expect(s.fps).toBeCloseTo(100 / 1.2);
+        expect(s.p95Ms).toBe(30);
+        expect(s.workMs).toBe(3);
+    });
+    it('is zeros, not NaN, with no frames', () => {
+        expect(frameSummary([], [])).toEqual({ seconds: 0, fps: 0, p95Ms: 0, workMs: 0 });
     });
 });
