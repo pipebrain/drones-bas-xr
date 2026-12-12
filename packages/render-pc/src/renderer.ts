@@ -12,7 +12,7 @@
 import {
     AppBase, AppOptions, Asset, Entity, Color, StandardMaterial, Vec3, Quat,
     CameraComponentSystem, GSplatComponentSystem, RenderComponentSystem, LightComponentSystem,
-    GSplatHandler, TextureHandler, BinaryHandler, ContainerHandler, XrManager, XRTYPE_VR, XRSPACE_LOCAL,
+    GSplatHandler, TextureHandler, BinaryHandler, ContainerHandler,
     createGraphicsDevice,
     GSPLAT_RENDERER_RASTER_GPU_SORT, GSPLAT_RENDERER_RASTER_CPU_SORT, GSPLAT_BUDGET_TARGET,
     FILLMODE_NONE, RESOLUTION_FIXED,
@@ -20,8 +20,6 @@ import {
 } from 'playcanvas';
 import type { GraphicsDevice, GSplatComponent } from 'playcanvas';
 import { LatencyGuard, inputToScreenMs } from './governor';
-import { frameSummary, levelHeading, XR_DRAWING, xrFramebufferScale } from './xr-view';
-import type { XrReport } from './xr-view';
 import { applyDrawing, DEFAULT_BUDGET_M } from './drawing';
 import { AccumDrawing, accumMissing, worldLayer } from './accum';
 import type { AccumStats } from './accum';
@@ -44,9 +42,6 @@ import type { ViewLodStats } from './view-lod';
  * 9 % more bytes.
  */
 const LOD_UNDERFILL = 2;
-
-/** Degrees a splat may be seen from another side before its colour is worked out again (in VR: XR_DRAWING.colorAngle). */
-const COLOR_ANGLE = 0.2;
 
 /** What the HUD shows about the delay (see LatencyGuard, inputToScreenMs). */
 
@@ -78,8 +73,6 @@ interface WgpuQueue {
 }
 
 export interface RendererOptions {
-    /** draw on WebGL2 from the start, the device a headset's browser can show a VR session from (the device cannot change later) */
-    xr?: boolean;
     /** 1 = CSS pixels * devicePixelRatio */
     renderScale?: number;
     hFovDeg?: number;
@@ -199,8 +192,6 @@ export class SplatRenderer {
     readonly device: GraphicsDevice;
     readonly canvas: HTMLCanvasElement;
     readonly camera: Entity;
-    /** the camera's parent: every pose the page sets goes here; the camera's own (local) pose is the headset's in VR, else none */
-    private readonly mount: Entity;
     splat: Entity | null = null;
     renderScale: number;
     private markerId = 0;
@@ -225,21 +216,6 @@ export class SplatRenderer {
     private skipPending = false;
     private skipTimer = 0;
     private destroyed = false;
-    /** a VR session runs: it paces the frames and sizes the picture (enterXr) */
-    private inXr = false;
-    /** the mount's heading in the last frame of VR, radians; null before the first */
-    private heading: number | null = null;
-    private xrWatchers = new Set<() => void>();
-    /** the session's frame intervals and the page's work in each, ms (xrReport); the last frame's start, 0 before the first */
-    private xrGaps: number[] = [];
-    private xrWork: number[] = [];
-    private xrFrameAt = 0;
-    /** one eye's picture, pixels (the engine has let its views go by the session's end) */
-    private xrEye: [number, number] = [0, 0];
-    /** how the last VR session ran; null before one */
-    xrReport: XrReport | null = null;
-    /** what startLatencyGuard was last asked for; null: never started */
-    private guardRecover: boolean | null = null;
     private latObserver: PerformanceObserver | null = null;
     private latProbe: { id: string; raf: number; node: HTMLElement } | null = null;
     private latSeq = 0;
@@ -320,7 +296,6 @@ export class SplatRenderer {
         const ao = new AppOptions();
         ao.graphicsDevice = device;
         ao.componentSystems = [CameraComponentSystem, GSplatComponentSystem, RenderComponentSystem, LightComponentSystem];
-        ao.xr = XrManager;
         ao.resourceHandlers = [GSplatHandler, TextureHandler, BinaryHandler, ContainerHandler];
         app.init(ao);
         app.setCanvasFillMode(FILLMODE_NONE);
@@ -336,13 +311,8 @@ export class SplatRenderer {
             horizontalFov: true,
             toneMapping: TONEMAP_LINEAR
         });
-        this.mount = new Entity('view-mount', app);
-        app.root.addChild(this.mount);
-        this.mount.addChild(cam);
+        app.root.addChild(cam);
         this.camera = cam;
-        app.xr?.on('available', this.onXrChange);
-        app.xr?.on('visibility:change', this.onXrChange);
-        app.xr?.on('end', this.onXrEnd);
 
         const light = new Entity('light', app);
         light.setEulerAngles(35, 45, 0);
@@ -367,7 +337,7 @@ export class SplatRenderer {
         g.alphaClip = 1 / 255;
         g.radialSorting = true;
         g.splatBudget = Math.round((opts.splatBudgetMillions ?? DEFAULT_BUDGET_M) * 1_000_000);
-        g.colorUpdateAngle = COLOR_ANGLE;
+        g.colorUpdateAngle = 0.2;
         g.renderer = device.isWebGPU ? GSPLAT_RENDERER_RASTER_GPU_SORT : GSPLAT_RENDERER_RASTER_CPU_SORT;
         // sorted until a scene's drawing is written (drawOnDevice -> setStochastic)
         applyDrawing(g, false, g.currentRenderer === GSPLAT_RENDERER_RASTER_GPU_SORT);
@@ -378,7 +348,6 @@ export class SplatRenderer {
         app.assets.on('add', (a: Asset) => this.countAsset(a));
 
         app.on('frameupdate', this.onFrameUpdate);
-        app.on('frameend', () => this.countXrFrame(true));
         (app.systems as unknown as { gsplat: { on(name: string, cb: (...a: unknown[]) => void): void } }).gsplat.on('frame:ready', (_camera: unknown, _layer: unknown, ready: unknown, loading: unknown) => {
             const n = typeof loading === 'number' ? loading : 0;
             if (n !== this.splatFrame.loading) this.streamTicks++;
@@ -407,7 +376,7 @@ export class SplatRenderer {
 
     static async create(canvas: HTMLCanvasElement, opts: RendererOptions = {}): Promise<SplatRenderer> {
         const device = await createGraphicsDevice(canvas, {
-            deviceTypes: opts.xr ? ['webgl2'] : ['webgpu', 'webgl2'],
+            deviceTypes: ['webgpu', 'webgl2'],
             antialias: false,
             depth: true,
             stencil: false,
@@ -456,7 +425,6 @@ export class SplatRenderer {
     }
 
     resize(): void {
-        if (this.inXr) return; // the headset's own size; onXrEnd comes back here
         const f = this.fixedRes;
         const w = f ? f.w : Math.max(1, Math.round(this.canvas.clientWidth * window.devicePixelRatio * this.renderScale));
         const h = f ? f.h : Math.max(1, Math.round(this.canvas.clientHeight * window.devicePixelRatio * this.renderScale));
@@ -769,23 +737,17 @@ export class SplatRenderer {
      */
     private onViewLod = (): void => {
         const v = this.viewLod;
-        v.enabled = this.viewLodWanted && !this.inXr;
+        v.enabled = this.viewLodWanted;
         if (v.enabled) v.tick(performance.now());
         const active = v.active;
         if (active === this.viewLodActive) return;
         this.viewLodActive = active;
-        this.applyLodRule();
-    };
-
-    /** The engine's parameters for the rule at work. In VR the detail does not follow the view: a head turns all the time, and each new choice is a rebuild and a sort. */
-    private applyLodRule(): void {
-        const { params } = this.viewLod;
-        const rule = lodRule(this.viewLodActive, params.refreshDeg, params.lodMultiplier);
+        const rule = lodRule(active, v.params.refreshDeg, v.params.lodMultiplier);
         const g = this.app.scene.gsplat;
-        g.lodBehindPenalty = this.inXr ? 1 : rule.behindPenalty;
-        g.lodUpdateAngle = this.inXr ? 0 : rule.updateAngle;
+        g.lodBehindPenalty = rule.behindPenalty;
+        g.lodUpdateAngle = rule.updateAngle;
         this.applyLodMultiplier();
-    }
+    };
 
     /** The frame's priority on or off from the next frame (on by default; off: the engine's own rule and distance falloff, as before lane lod-view). */
     setViewLod(on: boolean): void {
@@ -1052,141 +1014,8 @@ export class SplatRenderer {
         this.tmpQ.set(qx, qy, qz, qw);
         this.tiltQ.setFromEulerAngles(uptiltDeg, 0, 0);
         this.tmpQ.mul(this.tiltQ);
-        this.mount.setPosition(px, py, pz);
-        this.mount.setRotation(this.tmpQ);
-        if (this.inXr) this.levelMount();
-    }
-
-    // ---- VR: the same scene on a headset, in stereo from where the drone is ----
-
-    /** This page can start a VR session now (a headset is there and the device can draw to it). */
-    get xrAvailable(): boolean {
-        return this.app.xr?.isAvailable(XRTYPE_VR) ?? false;
-    }
-
-    get xrActive(): boolean {
-        return this.inXr;
-    }
-
-    /** The session is on screen and has the pilot's attention (false while the headset's own menu is open, or it is taken off). */
-    get xrFocused(): boolean {
-        return this.inXr && this.app.xr?.session?.visibilityState === 'visible';
-    }
-
-    /** `cb` on every change of the three above; returns the way to stop. */
-    onXr(cb: () => void): () => void {
-        this.xrWatchers.add(cb);
-        return () => { this.xrWatchers.delete(cb); };
-    }
-
-    /**
-     * Start a VR session. Call it inside a click: the browser asks for a user gesture. From here the headset paces the frames
-     * and owns the picture's size, so the latency guard, the in-flight hold and resize() stand still until onXrEnd.
-     * `scale`: of the headset's recommended resolution.
-     */
-    enterXr(scale: number = XR_DRAWING.scale): Promise<void> {
-        const xr = this.app.xr;
-        const cam = this.camera.camera;
-        if (!xr || !cam || this.inXr) return Promise.reject(new Error('VR is not available'));
-        return new Promise((resolve, reject) => {
-            const framebufferScaleFactor = xrFramebufferScale(scale, this.device.maxPixelRatio, window.devicePixelRatio);
-            xr.start(cam, XRTYPE_VR, XRSPACE_LOCAL, {
-                framebufferScaleFactor,
-                callback: (err: Error | null) => {
-                    if (err) { reject(err); return; }
-                    this.inXr = true;
-                    this.heading = null;
-                    this.latencyGuard.active = false;
-                    clearTimeout(this.skipTimer);
-                    this.skipTimer = 0;
-                    this.inFlight.length = 0;
-                    this.app.autoRender = true;
-                    this.app.scene.gsplat.colorUpdateAngle = XR_DRAWING.colorAngle;
-                    this.applyLodRule();
-                    xr.fixedFoveation = XR_DRAWING.foveation;
-                    if (xr.supportedFrameRates?.includes(XR_DRAWING.frameRate)) xr.updateTargetFrameRate(XR_DRAWING.frameRate, () => undefined);
-                    this.xrGaps = [];
-                    this.xrWork = [];
-                    this.xrFrameAt = 0;
-                    this.levelMount();
-                    this.onXrChange();
-                    resolve();
-                }
-            });
-        });
-    }
-
-    /** End the VR session (nothing without one). */
-    exitXr(): void {
-        if (this.inXr) this.app.xr?.end();
-    }
-
-    /** The hand controllers as the browser gives them, live; null for a hand without one (asleep, hand tracking, no session). */
-    xrPads(): { left: Gamepad | null; right: Gamepad | null } {
-        const of = (hand: string): Gamepad | null => (this.inXr ? this.app.xr?.input?.inputSources ?? [] : []).find((s) => s.handedness === hand && s.gamepad)?.gamepad ?? null;
-        return { left: of('left'), right: of('right') };
-    }
-
-    /** Both controllers buzz (`strength` 0..1), where they can. */
-    xrPulse(strength: number, ms: number): void {
-        const { left, right } = this.xrPads();
-        for (const p of [left, right]) {
-            const a = (p as unknown as { hapticActuators?: { pulse?(v: number, ms: number): Promise<unknown> }[] } | null)?.hapticActuators?.[0];
-            void a?.pulse?.(strength, ms)?.catch(() => undefined);
-        }
-    }
-
-    private onXrChange = (): void => {
-        for (const cb of [...this.xrWatchers]) cb();
-    };
-
-    private onXrEnd = (): void => {
-        this.writeXrReport();
-        // the engine says 'end' before it lets the session and the camera go: the desktop's view comes back right after
-        queueMicrotask(() => {
-            if (!this.inXr || this.destroyed) return;
-            this.inXr = false;
-            this.app.scene.gsplat.colorUpdateAngle = COLOR_ANGLE;
-            this.applyLodRule();
-            this.camera.setLocalPosition(0, 0, 0);
-            this.camera.setLocalRotation(0, 0, 0, 1);
-            this.lastSize = { w: 0, h: 0 }; // the canvas has the headset's size
-            this.resize();
-            if (this.guardRecover !== null) this.startLatencyGuard(this.guardRecover);
-            this.onXrChange();
-        });
-    };
-
-    /** A frame of VR begins (`work` false) or has been handed to the headset (true). The first second, with its rebuild, is left out. */
-    private countXrFrame(work: boolean): void {
-        if (!this.inXr) return;
-        const now = performance.now();
-        if (work) {
-            if (this.xrFrameAt > 0) this.xrWork.push(now - this.xrFrameAt);
-            const v = this.app.xr?.views?.list?.[0]?.viewport;
-            if (v && v.z > 0) this.xrEye = [v.z, v.w];
-            return;
-        }
-        // a longer gap is the headset's menu or a headset taken off, not a slow frame
-        if (this.xrFrameAt > 0 && now - this.xrFrameAt < 1000 && this.xrFocused) this.xrGaps.push(now - this.xrFrameAt);
-        this.xrFrameAt = now;
-    }
-
-    private writeXrReport(): void {
-        const skip = 72;
-        if (!this.inXr || this.xrGaps.length < skip * 2) return;
-        const xr = this.app.xr;
-        this.xrReport = {
-            ...frameSummary(this.xrGaps.slice(skip), this.xrWork.slice(skip)),
-            targetFps: Math.round(xr?.frameRate ?? 0), splatsM: this.engineDrawn() / 1e6, eye: this.xrEye
-        };
-    }
-
-    /** Keep the mount's place and heading, drop its pitch and roll. */
-    private levelMount(): void {
-        this.heading = levelHeading(this.mount.forward, this.mount.right, this.mount.up.y, this.heading);
-        const half = this.heading / 2;
-        this.mount.setRotation(0, Math.sin(half), 0, Math.cos(half));
+        this.camera.setPosition(px, py, pz);
+        this.camera.setRotation(this.tmpQ);
     }
 
     start(): void {
@@ -1203,8 +1032,6 @@ export class SplatRenderer {
     startLatencyGuard(recover: boolean): void {
         const types = typeof PerformanceObserver !== 'undefined' ? PerformanceObserver.supportedEntryTypes ?? [] : [];
         const g = this.latencyGuard;
-        this.guardRecover = recover;
-        if (this.inXr) return; // started again by onXrEnd
         g.recover = recover;
         g.active = types.includes('element');
         g.trigger(performance.now());
@@ -1217,7 +1044,7 @@ export class SplatRenderer {
      */
     skipFrames(ms: number): boolean {
         const app = this.app;
-        if (!app.frameRequestId || this.skipTimer || this.destroyed || this.inXr) return false;
+        if (!app.frameRequestId || this.skipTimer || this.destroyed) return false;
         cancelAnimationFrame(app.frameRequestId);
         app.frameRequestId = null;
         this.skipPending = true;
@@ -1244,7 +1071,6 @@ export class SplatRenderer {
 
     private onFrameUpdate = (): void => {
         this.frameNumber++;
-        this.countXrFrame(false);
         this.frameAfterSkip = this.skipPending;
         this.skipPending = false;
         // inside the rAF callback the document timeline's time is this frame's rAF timestamp
@@ -1305,7 +1131,7 @@ export class SplatRenderer {
         const app = this.app;
         const cap = this.maxFramesInFlight;
         const f = this.inFlight;
-        const hold = !this.inXr && cap > 0 && f.length >= cap && !this.latencyGuard.holdSkips && performance.now() - f[0] < HOLD_MAX_MS;
+        const hold = cap > 0 && f.length >= cap && !this.latencyGuard.holdSkips && performance.now() - f[0] < HOLD_MAX_MS;
         app.autoRender = !hold;
         this.drawing = !hold || app.renderNextFrame;
         if (!this.drawing) this.framesHeld++;
@@ -1445,10 +1271,8 @@ export class SplatRenderer {
 
     /** Third-person camera (crash view): at `pos`, looking at `target`. */
     setCameraLookAt(px: number, py: number, pz: number, tx: number, ty: number, tz: number): void {
-        // a camera that flies by itself (around a wreck, a replay) is sickening in a headset: the view waits where the drone was
-        if (this.inXr) return;
-        this.mount.setPosition(px, py, pz);
-        this.mount.lookAt(tx, ty, tz);
+        this.camera.setPosition(px, py, pz);
+        this.camera.lookAt(tx, ty, tz);
     }
 
     destroy(): void {

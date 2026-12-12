@@ -9,7 +9,7 @@ import { warningModal } from '../ui/panels';
 import { t, locale } from '../i18n';
 import { setSonicEntry, setSonicInstaller } from '../sonic/entry-state';
 import { sonicUnavailable } from '../sonic/unavailable';
-import { banner, beacon, hasHid, hasWebGPU, q, vrBrowser } from './env';
+import { banner, beacon, hasHid, hasWebGPU, q } from './env';
 import { hook } from './test-hook';
 import { fly } from './flight';
 import { linkSettings, mirrorWarned, openPagePrefs, prefsHook } from './prefs';
@@ -22,8 +22,7 @@ import { startAnalytics } from './analytics';
 import { openFirst } from '../rooms/link';
 
 export async function boot(ui: HTMLElement, canvas: HTMLCanvasElement): Promise<void> {
-    // a headset has no other browser to go to, and draws on WebGL2 by choice: neither note helps there
-    if (vrBrowser) { /* no note */ } else if (!hasWebGPU) banner(ui, t('banner.noWebgpu'), 'no-webgpu');
+    if (!hasWebGPU) banner(ui, t('banner.noWebgpu'), 'no-webgpu');
     else if (!hasHid) banner(ui, t('banner.noHid'), 'no-hid');
     // the owner's published catalogue (/api/catalog), else the release's static list
     const catalog = await loadCatalog();
@@ -143,8 +142,7 @@ export async function boot(ui: HTMLElement, canvas: HTMLCanvasElement): Promise<
     // GA4 (app/analytics.ts) before the first scene opens, so its scene_open is counted too. gtag.js loads
     // asynchronously: start() below rewrites ?scene= in this same task, before the tag can read the address,
     // so the config's page_view names the settled deep link and the rewrite is no second page view.
-    // a headset: no consent card in the way of the view, and nothing is counted
-    startAnalytics(!!q.get('simradio') || q.get('lat') === '1' || q.get('nowarn') === '1' || vrBrowser);
+    startAnalytics(!!q.get('simradio') || q.get('lat') === '1' || q.get('nowarn') === '1');
     if (first && !q.get('simradio') && q.get('lat') !== '1' && q.get('nowarn') !== '1') {
         // the answer is the menu level (packages/prefs/src/defs/menu.ts): stored before the first scene opens
         warningModal(ui, (level) => { try { localStorage.setItem('gsfpv.warned', '1'); } catch { /* ignore */ } mirrorWarned(prefs); prefs.set('ui.menuLevel', level); start(); });

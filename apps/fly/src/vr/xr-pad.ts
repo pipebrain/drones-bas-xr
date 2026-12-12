@@ -2,9 +2,8 @@
 // 2 and 3 are the thumbstick, right and DOWN positive; button 4 is A or X, 5 is B or Y). Which stick carries what is the
 // pilot's stick mode, as for every other pair of sticks. Both sticks spring to the centre, so the throttle here is an
 // up/down wish around 0, not a power. Pure: no DOM, no clock.
-import { fnsFromSticks } from './stick-mode';
-import type { StickMode } from './stick-mode';
-import { applyDeadband } from './calib';
+import { applyDeadband, fnsFromSticks } from '@gsfpv/input';
+import type { StickMode } from '@gsfpv/input';
 
 /** One hand's controller as the browser gives it. */
 export interface XrPad { axes: ArrayLike<number>; buttons: ArrayLike<{ pressed: boolean }> }

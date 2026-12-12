@@ -76,8 +76,6 @@ export interface SessionOptions {
     preset?: string;
     overrides?: ParamOverrides;
     latencyMarker?: boolean;
-    /** a headset's browser (app/env.ts vrBrowser): draw on the device a VR session can start from */
-    xr?: boolean;
     /** which code draws "stochastic" (?impl=engine: the bench's control arm) and upstream's switches for it (?accum=key:value,...): test switches, no pilot setting; read once by app/flight.ts */
     stochasticImpl?: StochasticImpl;
     accumVariant?: string;
@@ -385,7 +383,7 @@ export class FlightSession {
         // the wind joins the model once its ground is known (after the walls, below)
         this.compileModel();
         this.renderer = o.renderer ?? await SplatRenderer.create(canvas, {
-            xr: !!o.xr, renderScale: o.renderScale ?? 1, hFovDeg: this.params.cameraFovDeg, latencyMarker: !!o.latencyMarker,
+            renderScale: o.renderScale ?? 1, hFovDeg: this.params.cameraFovDeg, latencyMarker: !!o.latencyMarker,
             ...(o.stochasticImpl ? { stochasticImpl: o.stochasticImpl } : {}), accumVariant: o.accumVariant ?? '', viewLod: o.viewLod !== false,
             viewLodMultiplier: o.viewLodMultiplier, viewLodFarLevels: o.viewLodFarLevels, viewLodRimLevels: o.viewLodRimLevels
         });
@@ -1221,8 +1219,7 @@ export class FlightSession {
      */
     private drawView(px: number, py: number, pz: number, body: Quat4): void {
         const aim = this.cameraAim?.() ?? null;
-        // in VR the headset itself turns the view (render-pc enterXr)
-        const head = this.renderer.xrActive ? null : this.headLook?.() ?? null;
+        const head = this.headLook?.() ?? null;
         if (aim) {
             const g = gimbalQuat(head ? { yawDeg: aim.yawDeg + head.yawDeg, pitchDeg: Math.max(-89, Math.min(89, aim.pitchDeg + head.pitchDeg)) } : aim);
             const q = head ? withHeadRoll(g, head.rollDeg) : g;

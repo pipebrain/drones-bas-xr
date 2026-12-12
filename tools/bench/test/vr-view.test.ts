@@ -1,7 +1,7 @@
-// The headset's view: the mount stays level and keeps its heading while the drone rolls and flips (src/xr-view.ts).
+// The headset's view: the mount stays level and keeps its heading while the drone rolls and flips (apps/fly/src/vr/xr-view.ts).
 import { describe, expect, it } from 'vitest';
-import { Quat, Vec3 } from 'playcanvas';
-import { frameSummary, levelHeading, xrFramebufferScale } from '../src/xr-view';
+import { Quat, Vec3 } from '../../../packages/render-pc/src';
+import { frameSummary, levelHeading, xrFramebufferScale } from '../../../apps/fly/src/vr/xr-view';
 
 const DEG = Math.PI / 180;
 /** heading, then a pitch or a roll of the body on it, as the renderer reads it: the axes of the turned mount */

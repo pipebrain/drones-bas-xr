@@ -1,7 +1,7 @@
-// The headset's pilot lands on the start's invisible platform as on any floor (apps/fly/src/play/vr-pilot.ts landingClearance).
+// The headset's pilot lands on the start's invisible platform as on any floor (apps/fly/src/vr/vr-pilot.ts landingClearance).
 import { describe, expect, it } from 'vitest';
 import { S } from '@gsfpv/sim-core';
-import { clearanceBelow, footprintClearance, landingClearance } from '../../../apps/fly/src/play/vr-pilot';
+import { clearanceBelow, footprintClearance, landingClearance } from '../../../apps/fly/src/vr/vr-pilot';
 
 const body = { bodyBottom: 0.02 };
 const at = (x: number, y: number, on = 1): Float64Array => {

@@ -21,7 +21,6 @@ export const APP_URL_PARAMS_NOT_SETTINGS: Readonly<Record<string, string>> = {
     stochastic: 'navigation: the scene link asks for SuperSplat\'s stochastic drawing (?stochastic, v0.7); it belongs to that scene, the pilot\'s choice is display.drawing',
     open: 'navigation: ?open=settings opens the settings screen (the "Open in the simulator" links of the site catalogue, A.9)',
     focus: 'navigation: with ?open=settings, the setting whose row gets the focus (?focus=<id>); a link, not a value',
-    vr: 'navigation: ?vr=1 draws on WebGL2, the device a VR session starts from, in a computer\'s browser with a headset (a headset\'s own browser gets it by itself); the device is chosen once per page, so it is not a setting',
     simradio: 'test: the bot pilot or a simulated radio flies instead of a person',
     lat: 'test: the stick-to-photon latency harness (tools/latency)',
     lagFrames: 'test: extra frames of delay, the latency harness control',

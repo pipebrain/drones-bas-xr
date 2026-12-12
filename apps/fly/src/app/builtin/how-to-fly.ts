@@ -17,7 +17,7 @@ import type { CardEnv, CardKind } from '../../ui/controls-card-logic';
 import { buildHowToFlyCard } from '../../ui/controls-card';
 import type { HowToFlyCard } from '../../ui/controls-card';
 import { t } from '../../i18n';
-import { q, vrBrowser } from '../env';
+import { q } from '../env';
 import type { Feature } from '../context';
 
 declare module '../test-hook' {
@@ -38,9 +38,9 @@ declare module '../test-hook' {
     }
 }
 
-/** The page is a test page: its first-visit notices are off, and so is this card's opening by itself. A headset's page too: the card would cover Enter VR. */
+/** The page is a test page: its first-visit notices are off, and so is this card's opening by itself. */
 function isTestPage(): boolean {
-    return vrBrowser || q.get('nowarn') === '1' || !!q.get('simradio') || q.get('lat') === '1';
+    return q.get('nowarn') === '1' || !!q.get('simradio') || q.get('lat') === '1';
 }
 
 export const howToFly: Feature = {

@@ -39,7 +39,7 @@ import { startTestMode, latencyHarness, voxelSwitches, logicOnly, logicOnlyTag }
 import { hook, keepEvent } from './test-hook';
 import { saveLog, verifyLastLog, trajectoryText } from './logs';
 import { lodReport } from './lod';
-import { beacon, hasHid, isTouch, q, vrBrowser } from './env';
+import { beacon, hasHid, isTouch, q } from './env';
 
 /** The "radios over USB need Chrome or Edge" note stays this long into a flight. */
 const HID_NOTE_FLIGHT_MS = 8000;
@@ -170,9 +170,7 @@ export async function fly(ui: HTMLElement, canvas: HTMLCanvasElement, link: Scen
     // handed to InputHost.start apart from what was found, so it is not remembered over the radio of last time (review D1)
     const inSonic = !!world || !!sonicEntry();
     const resumed = own ? resumeInput().catch(() => null) : Promise.resolve(null);
-    // a headset has no radio to set up and its Enter VR button is on the view: no Controls screen on top of it either
-    const standIn = inSonic || vrBrowser;
-    const controlsNext = own ? !expectResume() && !standIn : sim === 'raw' && q.get('lat') !== '1' && q.get('input') !== 'touch' && !(isTouch && !hasHid);
+    const controlsNext = own ? !expectResume() && !inSonic : sim === 'raw' && q.get('lat') !== '1' && q.get('input') !== 'touch' && !(isTouch && !hasHid);
     // the card's Fly now shows the first view at once (session/reveal.ts)
     const flyNow = new FlyNow();
     // a built-in world is in memory: nothing loads, so there is no loading card to read, wait for or fade out
@@ -209,7 +207,6 @@ export async function fly(ui: HTMLElement, canvas: HTMLCanvasElement, link: Scen
             preset: q.get('drone') ?? undefined,
             overrides: { gravity: g ? Number(g) : undefined, gravityMode: gm ?? undefined },
             latencyMarker: q.get('lat') === '1',
-            xr: vrBrowser,
             // test switches of the stochastic drawing (the bench's control arm and upstream's variant keys)
             ...(parseImpl(q.get('impl')) ? { stochasticImpl: parseImpl(q.get('impl')) } : {}),
             accumVariant: q.get('accum') ?? '',
@@ -282,7 +279,7 @@ export async function fly(ui: HTMLElement, canvas: HTMLCanvasElement, link: Scen
     for (const f of FEATURES) f.install(ctx);
     ctx.keys.attach();
 
-    if (!startTestMode(ctx)) await ctx.input.start(resumed, standIn ? { kind: 'keyboard', profile: null } : null);
+    if (!startTestMode(ctx)) await ctx.input.start(resumed, inSonic ? { kind: 'keyboard', profile: null } : null);
     latencyHarness(ctx);
     voxelSwitches(ctx);
 

@@ -1,4 +1,4 @@
-name: Deploy test build
+name: Deploy XR test build
 
 # Publishes the simulator to GitHub Pages so it can be opened on a Quest 3. Only the latest build is live.
 on:
@@ -12,6 +12,8 @@ concurrency:
 
 jobs:
   build:
+    # only in the XR project: merged elsewhere, this does not publish over that project's own page
+    if: github.repository == 'pipebrain/drones-bas-xr'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -34,9 +36,9 @@ jobs:
         env:
           PAGES_BASE: ${{ steps.pages.outputs.base_path }}
         run: |
-          pnpm --dir apps/fly exec vite build --base "${PAGES_BASE%/}/fly/" --outDir ../../_site/fly --sourcemap false
+          pnpm --dir apps/fly exec vite build --config vite.vr.config.ts --base "${PAGES_BASE%/}/fly/" --outDir ../../_site/fly --sourcemap false
           rm -rf _site/fly/admin   # the admin page needs the upstream server
-          # the simulator's tab title names the build (apps/fly/src/main.ts), so the version can be read on its own page
+          # the simulator's tab title names the build (apps/fly/src/vr/main.ts), so the version can be read on its own page
           sed -i "s#<title>#<meta name=\"build\" content=\"${GITHUB_SHA::8}\">\n  <title>#" _site/fly/index.html
           grep -q "name=\"build\" content=\"${GITHUB_SHA::8}\"" _site/fly/index.html
           cat > _site/index.html <<HTML

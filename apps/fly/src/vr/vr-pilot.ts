@@ -1,4 +1,4 @@
-// The headset's hand controllers fly the drone (app/input.ts setVr, while a VR session runs). Both thumbsticks spring to the
+// The headset's hand controllers fly the drone (hands.ts, while a VR session runs). Both thumbsticks spring to the
 // centre, so they fly as a camera drone's do: a stick asks for a speed, let go the drone brakes and hovers, the up/down stick
 // climbs and sinks and its centre holds the height. Nothing has to be armed: the first stick moved starts the motors, held
 // down on the ground they stop. It is Fly by Sound's LessonPilot (play/lesson-pilot.ts, unchanged), as the centred throttle
@@ -6,8 +6,8 @@
 import { S } from '@gsfpv/sim-core';
 import type { Sim, SimParams } from '@gsfpv/sim-core';
 import type { LessonAssists } from '@shramko/sonic-fpv';
-import { LESSON_PROBE_M, LessonPilot } from './lesson-pilot';
-import type { LessonEnv, RayWalls } from './lesson-pilot';
+import { LESSON_PROBE_M, LessonPilot } from '../play/lesson-pilot';
+import type { LessonEnv, RayWalls } from '../play/lesson-pilot';
 
 /**
  * Slower than every other way to fly: in a headset the whole world moves with the drone, and a fast turn is what makes a

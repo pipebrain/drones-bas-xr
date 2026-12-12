@@ -1,7 +1,7 @@
-// The headset's hand controllers: which way each stick goes, the stick modes, and a controller that is away (src/xr-pad.ts).
+// The headset's hand controllers: which way each stick goes, the stick modes, and a controller that is away (apps/fly/src/vr/xr-pad.ts).
 import { describe, expect, it } from 'vitest';
-import { XR_BUTTON_HIGH, XR_BUTTON_LOW, xrPressed, xrSticks } from '../src/xr-pad';
-import type { XrPad } from '../src/xr-pad';
+import { XR_BUTTON_HIGH, XR_BUTTON_LOW, xrPressed, xrSticks } from '../../../apps/fly/src/vr/xr-pad';
+import type { XrPad } from '../../../apps/fly/src/vr/xr-pad';
 
 const pad = (x: number, y: number, down: number[] = []): XrPad => ({ axes: [0.9, 0.9, x, y], buttons: Array.from({ length: 6 }, (_, i) => ({ pressed: down.includes(i) })) });
 const read = (l: XrPad | null, r: XrPad | null, mode: 1 | 2 | 3 | 4 = 2): number[] => {

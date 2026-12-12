@@ -30,7 +30,7 @@ export type HintKind = 'key' | 'radio' | 'touch';
 
 export interface HintInput {
     /** the input in use (Controls.source) */
-    source: 'hid' | 'gamepad' | 'touch' | 'keyboard' | 'sim' | 'vr' | null;
+    source: 'hid' | 'gamepad' | 'touch' | 'keyboard' | 'sim' | null;
     /** the radio's profile maps the next-scene function (Switches.ranges has scene.next) */
     radioSwitch: boolean;
 }

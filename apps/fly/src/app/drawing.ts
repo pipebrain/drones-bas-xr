@@ -21,7 +21,7 @@ import type { DeviceReading, DeviceSignals, Drawing, DrawingDefaults, DrawingPre
 import { renderParams } from '@gsfpv/scenes';
 import type { SceneRender } from '@gsfpv/scenes';
 import type { PrefsStore } from '@gsfpv/prefs';
-import { q, vrBrowser } from './env';
+import { q } from './env';
 import type { SceneRef } from './context';
 import { askFor, chooseDevice } from './drawing-ask';
 import type { DeviceChoice } from './drawing-ask';
@@ -81,17 +81,9 @@ export function deviceFor(prefs: PrefsStore, webgpu: boolean, gpu: GpuInfo | nul
     return chooseDevice(prefs, auto);
 }
 
-/**
- * A headset draws every splat twice, 72 times a second or more: the budget it starts from, millions; missed frames take it
- * down to 0.19. 1 stuttered on a Quest 3 (2026-12-12); 0.5 is the next guess, to be moved by the line shown after a session
- * (builtin/vr.ts). Settings, Display, Splat budget changes it.
- */
-export const VR_BUDGET_M = 0.5;
-
 /** The preset of this device's class: the owner's fields over the built-in ones. */
 export function presetOf(choice: DeviceChoice): DrawingPreset {
-    const p = presetFor(choice.cls, ownerDefaults);
-    return vrBrowser ? { ...p, budgetM: Math.min(p.budgetM, VR_BUDGET_M) } : p;
+    return presetFor(choice.cls, ownerDefaults);
 }
 
 /**

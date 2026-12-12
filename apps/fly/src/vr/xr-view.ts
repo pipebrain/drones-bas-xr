@@ -1,5 +1,5 @@
 // The headset's view (WebXR). Pure: the rule for where the headset's room stands in the scene; the session itself is in
-// renderer.ts (enterXr). In a session the engine writes the headset's pose into the camera's LOCAL transform every frame,
+// xr-session.ts. In a session the engine writes the headset's pose into the camera's LOCAL transform every frame,
 // so the drone moves the camera's parent (the mount) and the picture is mount x headset.
 
 /** The angle a - b into -pi..pi. */
@@ -33,7 +33,7 @@ export function xrFramebufferScale(scale: number, maxPixelRatio: number, deviceP
 }
 
 /**
- * What a VR session draws with, over the flight's own drawing (the splat budget is the page's, apps/fly drawing.ts). First
+ * What a VR session draws with, over the flight's own drawing (the splat budget is in install.ts). First
  * guesses: chosen after the first try on a Quest 3 stuttered, to be moved by what XrReport says there.
  *  - scale: of the headset's recommended size, each way (0.7: half the pixels; splats cost by the pixel);
  *  - foveation: 0..1, fewer pixels towards the edge of the lenses;
