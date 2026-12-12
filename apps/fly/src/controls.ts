@@ -207,6 +207,9 @@ export interface ArmView {
     game: boolean;
 }
 
+/** The page is on the screen (Controls.seen). */
+export const pageSeen = (): boolean => document.visibilityState === 'visible';
+
 /** Routes mapped channels through the arm gate into the session. */
 export class Controls {
     /** respawn.keepArmed: on by default (A.8), set by app/builtin/modes.ts from the store */
@@ -234,7 +237,9 @@ export class Controls {
     private out = new Float32Array(8);
     lastSampleAt = -1e9;
     private lastTick = 0;
-    source: 'hid' | 'gamepad' | 'touch' | 'keyboard' | 'sim' | null = null;
+    source: 'hid' | 'gamepad' | 'touch' | 'keyboard' | 'sim' | 'vr' | null = null;
+    /** The pilot sees the flight (the arm gate wants it): the page is on the screen, or a headset shows it (app/input.ts setVr), whatever the browser says of the page behind it. */
+    seen: () => boolean = pageSeen;
     private session: FlightSession;
     block: ArmBlock = 'noProfile';
     /** A switch range of an action was entered (Profile.switches): app/builtin/switches.ts runs the action. */
@@ -428,9 +433,9 @@ export class Controls {
         // own timestamp: a touch event can be stamped 40 ms before the last keep-alive
         this.lastSampleAt = performance.now();
         const gateIn = this.prepare(tMs);
-        const profileOk = this.profile !== null || this.source === 'touch' || this.source === 'keyboard' || this.source === 'sim';
+        const profileOk = this.profile !== null || this.source === 'touch' || this.source === 'keyboard' || this.source === 'sim' || this.source === 'vr';
         const fakeProfile = profileOk ? ({} as Profile) : null;
-        this.out[4] = this.gate.update(fakeProfile, gateIn, 0, document.visibilityState === 'visible', this.session.sim?.crashed ?? false);
+        this.out[4] = this.gate.update(fakeProfile, gateIn, 0, this.seen(), this.session.sim?.crashed ?? false);
         this.block = this.gate.block;
         this.dropLatch();
         this.session.input(this.out, tMs, id);
@@ -482,9 +487,9 @@ export class Controls {
         this.lastTick = now;
         const remote = this.source === 'hid' || this.source === 'gamepad';
         const age = remote && !stalled ? now - this.lastSampleAt : 0;
-        if (this.gate.armed && (age > 100 || document.visibilityState !== 'visible')) {
+        if (this.gate.armed && (age > 100 || !this.seen())) {
             const gateIn = this.prepare(now);
-            this.out[4] = this.gate.update({} as Profile, gateIn, age, document.visibilityState === 'visible', this.session.sim?.crashed ?? false);
+            this.out[4] = this.gate.update({} as Profile, gateIn, age, this.seen(), this.session.sim?.crashed ?? false);
             this.block = this.gate.block;
             this.dropLatch();
             this.session.input(this.out, now);

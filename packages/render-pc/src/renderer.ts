@@ -1121,10 +1121,19 @@ export class SplatRenderer {
         if (this.inXr) this.app.xr?.end();
     }
 
-    /** A face button of either controller is down (B, or Y on the left): the way out of VR from inside it. */
-    get xrBackPressed(): boolean {
-        if (!this.inXr) return false;
-        return (this.app.xr?.input?.inputSources ?? []).some((s) => s.gamepad?.buttons[5]?.pressed === true);
+    /** The hand controllers as the browser gives them, live; null for a hand without one (asleep, hand tracking, no session). */
+    xrPads(): { left: Gamepad | null; right: Gamepad | null } {
+        const of = (hand: string): Gamepad | null => (this.inXr ? this.app.xr?.input?.inputSources ?? [] : []).find((s) => s.handedness === hand && s.gamepad)?.gamepad ?? null;
+        return { left: of('left'), right: of('right') };
+    }
+
+    /** Both controllers buzz (`strength` 0..1), where they can. */
+    xrPulse(strength: number, ms: number): void {
+        const { left, right } = this.xrPads();
+        for (const p of [left, right]) {
+            const a = (p as unknown as { hapticActuators?: { pulse?(v: number, ms: number): Promise<unknown> }[] } | null)?.hapticActuators?.[0];
+            void a?.pulse?.(strength, ms)?.catch(() => undefined);
+        }
     }
 
     private onXrChange = (): void => {
@@ -1436,9 +1445,10 @@ export class SplatRenderer {
 
     /** Third-person camera (crash view): at `pos`, looking at `target`. */
     setCameraLookAt(px: number, py: number, pz: number, tx: number, ty: number, tz: number): void {
+        // a camera that flies by itself (around a wreck, a replay) is sickening in a headset: the view waits where the drone was
+        if (this.inXr) return;
         this.mount.setPosition(px, py, pz);
         this.mount.lookAt(tx, ty, tz);
-        if (this.inXr) this.levelMount();
     }
 
     destroy(): void {

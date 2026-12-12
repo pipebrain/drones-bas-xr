@@ -73,6 +73,13 @@ export class GamePilot {
         this.throttleSent = 0;
     }
 
+    /** The craft is flying already, another pilot's until now (app/input.ts setVr): it hovers on from where it is, with no new arming and no take-off hop. */
+    takeOver(): void {
+        this.reset();
+        this.arm.keepOn();
+        this.wasOn = true;
+    }
+
     /**
      * Mouse movement in degrees (play/game.ts mouseToAim): the aim of the assist that flies turns, the camera gimbal tilts.
      * Returns false when a lesson that holds the craft still did not take it (LessonPilot.look).

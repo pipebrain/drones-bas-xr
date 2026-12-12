@@ -20,8 +20,8 @@ import type { GameAxis, KeyAxis, KeyBind, PlayProfile } from '../play/keys';
 /** The card the input in use gets: the game scheme, the pilot keys, the touch pads, a radio or gamepad. */
 export type CardKind = 'game' | 'pilot' | 'touch' | 'radio';
 
-/** Controls.source: the device flying now (sim is the test pilot, null is "nothing chosen yet"). */
-export type InputSource = 'hid' | 'gamepad' | 'touch' | 'keyboard' | 'sim' | null;
+/** Controls.source: the device flying now (sim is the test pilot, vr a headset's hand controllers, null is "nothing chosen yet"). */
+export type InputSource = 'hid' | 'gamepad' | 'touch' | 'keyboard' | 'sim' | 'vr' | null;
 
 /** Which card the input in use gets; null: none yet (no input chosen) or none ever (the test pilot flies the model). */
 export function cardKind(source: InputSource, play: PlayProfile): CardKind | null {

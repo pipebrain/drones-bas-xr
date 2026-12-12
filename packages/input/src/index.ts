@@ -1,5 +1,6 @@
 export * from './calib';
 export * from './stick-mode';
+export * from './xr-pad';
 export * from './frame';
 export * from './hid-layout';
 export * from './edgetx';

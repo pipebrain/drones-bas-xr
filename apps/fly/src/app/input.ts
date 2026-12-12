@@ -2,7 +2,8 @@
 // the keyboard and the touch sticks. The mapping and the arm gate live in controls.ts. A recognised
 // controller whose setup is older than its recognition opens the Controls screen once on its known
 // setup's offer (devices/known.ts choiceOffer; v0.8 review R1).
-import type { Profile, ThrottleStyle } from '@gsfpv/input';
+import { xrSticks } from '@gsfpv/input';
+import type { Profile, ThrottleStyle, XrPad } from '@gsfpv/input';
 import { KeyboardSource } from '../devices/keyboard';
 import { findSavedHid, findSavedGamepad } from '../devices/reconnect';
 import { findSavedRc2, namesRc2, tellWhenLost } from '../devices/dji-rc2-source';
@@ -17,11 +18,12 @@ import type { GameSpeed } from '../play/game';
 import { GamePilot } from '../play/game-pilot';
 import { LessonPilot, lessonMode, rayClearance, rayClearanceUp } from '../play/lesson-pilot';
 import { CentrePilot } from '../play/centre-pilot';
+import { VrPilot, clearanceBelow, footprintClearance, landingClearance } from '../play/vr-pilot';
 import { openFeedback } from './builtin/feedback';
 import { groundClearance } from '../play/ground';
 import type { PlayProfile } from '../play/keys';
 import type { LessonAssists } from '@shramko/sonic-fpv';
-import { loadLastInput, saveLastInput, loadProfiles, profileFor, saveProfile } from '../controls';
+import { getStickMode, loadLastInput, pageSeen, saveLastInput, loadProfiles, profileFor, saveProfile } from '../controls';
 import type { LastInput } from '../controls';
 import { RadioScreen } from '../ui/radio';
 import type { RadioChoice } from '../ui/radio';
@@ -284,6 +286,63 @@ export class InputHost {
             }
         });
         return this.centre;
+    }
+
+    /** The hand controllers' pilot while they fly (setVr), else null. */
+    vrPilot: VrPilot | null = null;
+    private vrCh = new Float32Array([0, 0, 0, 0, -1, 0, 0, 0]);
+
+    /**
+     * A VR session began (`pads`: its hand controllers, read just before each frame steps the physics) or ended (null). The
+     * keyboard or the touch sticks hand the flight over and get it back in the air as on the ground: the motors and the arm
+     * gate stay as they are. A radio or gamepad that flies goes on flying, as do a lesson and the test pilot.
+     */
+    setVr(pads: (() => { left: XrPad | null; right: XrPad | null }) | null): void {
+        const ctx = this.ctx;
+        const c = ctx.controls;
+        c.seen = pads ? () => ctx.renderer.xrActive || pageSeen() : pageSeen;
+        if (!pads) {
+            if (!this.vrPilot) return;
+            this.vrPilot = null;
+            c.assist = null;
+            c.forcedMode = null;
+            c.useDevice(null, null);
+            const back = this.lastChoice?.kind === 'touch' ? 'touch' : 'keyboard';
+            c.source = back;
+            // easy play's own pilots hover on from here; without one (pilot keys) nothing holds the throttle, the motors stop
+            this.game.reset();
+            this.easy.reset();
+            if (c.gate.armed && this.play === 'easy') { this.game.takeOver(); this.easy.arm.keepOn(); }
+            if (!c.gate.armed) c.restartGate();
+            if (back === 'touch') this.touch = this.makeTouch();
+            else this.keyboard.setActive(true);
+            return;
+        }
+        if (this.vrPilot || this.lesson || (c.source !== 'keyboard' && c.source !== 'touch' && c.source !== null)) return;
+        this.touch?.dispose();
+        this.touch = null;
+        this.keyboard.setActive(false);
+        const pilot = new VrPilot({
+            sim: () => ctx.session.sim ?? null,
+            paused: () => ctx.session.paused,
+            ground: (sim) => {
+                const walls = ctx.session.collision;
+                return landingClearance(clearanceBelow(groundClearance(sim.contactWorld, sim.s, sim.p), () => footprintClearance(walls, sim.s, sim.p)), sim.s, sim.p);
+            },
+            // a room's ceiling: the take-off hop stays under it (Winter Garden's glass is 1.2 m over the start, the hop is 1 m)
+            above: (sim) => rayClearanceUp(ctx.session.collision, sim)
+        });
+        this.vrPilot = pilot;
+        c.source = 'vr';
+        // the speed loop commands tilts, which only angle mode turns into a tilt
+        c.forcedMode = 'angle';
+        c.assist = (ch, out, t) => pilot.pilot.apply(ch, out, t);
+        if (!c.gate.armed) c.restartGate();
+        c.useDevice(() => {
+            const p = pads();
+            xrSticks(p.left, p.right, getStickMode(), this.vrCh);
+            c.channels(this.vrCh, performance.now());
+        }, null);
     }
 
     /** The lesson pilot while a lesson runs (its AutoArm, its assist), else null. */
